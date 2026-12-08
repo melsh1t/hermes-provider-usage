@@ -95,7 +95,7 @@ function StatsPane({ rest }) {
         }),
       ]}),
       !hasData
-        ? jsx('div', { className: 'opacity-60', children: q.isFetching ? 'Загружаю…' : 'Нет данных' })
+        ? jsx('div', { className: 'opacity-60', children: q.isFetching ? 'Загружаю…' : (q.isError ? 'Ошибка: ' + (q.error?.message || 'unknown') : 'Нет данных') })
         : jsx('div', { className: 'flex flex-col gap-3', children: Object.keys(stats).map(n => jsx(StatsBlock, { stats, name: n })) }),
       hasData ? jsx('div', { className: 'mt-auto opacity-50', children: 'обновлено в ' + hm(q.data.checked_at) + ' · ' + rel(q.data.checked_at) }) : null,
     ],

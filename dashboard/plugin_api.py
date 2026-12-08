@@ -271,4 +271,13 @@ def balances():
 
 @router.get("/stats")
 def stats():
-    return _stats()
+    try:
+        data = _stats()
+    except Exception as exc:  # noqa: BLE001 - never 500: surface in payload
+        data = {"stats": {}, "error": str(exc)[:200], "checked_at": datetime.now().isoformat(timespec="seconds")}
+    try:
+        _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        (_STATE_FILE.parent / "last_stats.json").write_text(json.dumps(data, indent=1))
+    except OSError:
+        pass
+    return data
