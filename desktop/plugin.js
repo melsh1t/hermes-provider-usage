@@ -3,7 +3,7 @@
  * Click on the chip reveals the "Расход провайдеров" pane with exact daily
  * stats. Backend: ~/.hermes/plugins/provider-usage/dashboard/plugin_api.py
  */
-import { host, haptic, Tip, useQuery } from '@hermes/plugin-sdk'
+import { host, haptic, Tip, useQuery, icons } from '@hermes/plugin-sdk'
 import { jsx, jsxs, Fragment } from 'react/jsx-runtime'
 
 const ID = 'provider-usage'
@@ -37,34 +37,60 @@ const rel = iso => {
 
 const kfmt = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0))
 
+function StatsRow({ icon, children }) {
+  return jsxs('div', {
+    className: 'flex items-center gap-1.5',
+    children: [
+      jsx(icon, { size: 12, className: 'shrink-0 opacity-50' }),
+      jsx('span', { children }),
+    ],
+  })
+}
+
 function StatsBlock({ stats, name }) {
   const s = stats?.[name]
   if (!s) return null
   if (s.error) {
     return jsx('div', { className: 'opacity-60', children: (LABELS[name] || name) + ': ' + s.error })
   }
-  const rows = [
-    `расход ${fmt(s.spent)}` + (s.count ? ` · ${s.count} запр.` : ''),
-    `токены ${kfmt(s.tokens_in)} вход / ${kfmt(s.tokens_out)} выход` +
-      (s.cached ? ` · ☁ ${kfmt(s.cached)} кеш` : ''),
-  ]
-  if (s.topups > 0) rows.push(`пополнений на ${fmt(s.topups)}`)
-  if (s.day_open != null) rows.push(`на начало дня: ${fmt(s.day_open)}`)
   return jsxs('div', {
-    className: 'flex flex-col gap-0.5',
+    className: 'flex flex-col gap-1',
     children: [
-      jsx('div', { className: 'font-medium', children: LABELS[name] || name }),
-      rows.map(r => jsx('div', { children: r })),
+      jsxs('div', {
+        className: 'flex items-center gap-1.5 font-medium',
+        children: [
+          jsx('span', { className: 'inline-block h-1.5 w-1.5 rounded-full bg-(--accent)', children: null }),
+          LABELS[name] || name,
+        ],
+      }),
+      jsx(StatsRow, {
+        icon: icons.CreditCard,
+        children: jsx('span', {
+          children: jsx('span', {
+            children: 'расход ' + fmt(s.spent) + (s.count ? '\u00A0· ' + s.count + ' запр.' : ''),
+          }),
+        }),
+      }),
+      jsx(StatsRow, {
+        icon: icons.Zap,
+        children: 'токены ' + kfmt(s.tokens_in) + ' вход / ' + kfmt(s.tokens_out) + ' выход',
+      }),
+      s.cached ? jsx(StatsRow, { icon: icons.Cloud, children: 'кеш ' + kfmt(s.cached) + ' токенов' }) : null,
+      s.topups > 0 ? jsx(StatsRow, { icon: icons.Plus, children: 'пополнений на ' + fmt(s.topups) }) : null,
+      s.day_open != null ? jsx(StatsRow, { icon: icons.Clock, children: 'на начало дня: ' + fmt(s.day_open) }) : null,
       (s.top_models || []).length
         ? jsxs(Fragment, {
             children: [
-              jsx('div', { className: 'mt-1 opacity-50', children: 'топ моделей:' }),
-              s.top_models.map(t =>
-                jsx('div', { className: 'flex justify-between gap-3', children: [
-                  jsx('span', { className: 'truncate', children: t.model }),
-                  jsx('span', { className: 'shrink-0 tabular-nums opacity-80', children: fmt(t.cost) + (t.count > 1 ? ' ×' + t.count : '') }),
-                ]})
-              ),
+              jsx(StatsRow, { icon: icons.BarChart3, children: 'топ моделей:' }),
+              jsxs('div', {
+                className: 'ml-4 flex flex-col gap-0.5',
+                children: s.top_models.map(t =>
+                  jsx('div', { className: 'flex justify-between gap-3', children: [
+                    jsx('span', { className: 'truncate', children: t.model }),
+                    jsx('span', { className: 'shrink-0 tabular-nums opacity-80', children: fmt(t.cost) + (t.count > 1 ? ' ×' + t.count : '') }),
+                  ]})
+                ),
+              }),
             ],
           })
         : null,
