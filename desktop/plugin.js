@@ -1,12 +1,13 @@
 /**
  * Provider Usage — status-bar chip with polza.ai / routerai.ru balances.
- * Backend: ~/.hermes/plugins/provider-usage/dashboard/plugin_api.py
+ * Click on the chip reveals the "Расход провайдеров" pane with exact daily
+ * stats. Backend: ~/.hermes/plugins/provider-usage/dashboard/plugin_api.py
  */
-import { haptic, Tip, useQuery } from '@hermes/plugin-sdk'
+import { host, haptic, Tip, useQuery } from '@hermes/plugin-sdk'
 import { jsx, jsxs, Fragment } from 'react/jsx-runtime'
-import { useState } from 'react'
 
 const ID = 'provider-usage'
+const PANE_ID = 'provider-usage:stats'
 
 // --- Пороги покраснения (₽, для каждого провайдера) ----------------------
 // От WARN_FROM вниз чип плавно краснеет, на RED_AT и ниже — полностью
@@ -43,7 +44,7 @@ function StatsBlock({ stats, name }) {
     return jsx('div', { className: 'opacity-60', children: (LABELS[name] || name) + ': ' + s.error })
   }
   const rows = [
-    `${LABELS[name]}: расход ${fmt(s.spent)}` + (s.count ? ` · ${s.count} запр.` : ''),
+    `расход ${fmt(s.spent)}` + (s.count ? ` · ${s.count} запр.` : ''),
     `токены ${kfmt(s.tokens_in)} вход / ${kfmt(s.tokens_out)} выход` +
       (s.cached ? ` · ☁ ${kfmt(s.cached)} кеш` : ''),
   ]
@@ -52,6 +53,7 @@ function StatsBlock({ stats, name }) {
   return jsxs('div', {
     className: 'flex flex-col gap-0.5',
     children: [
+      jsx('div', { className: 'font-medium', children: LABELS[name] || name }),
       rows.map(r => jsx('div', { children: r })),
       (s.top_models || []).length
         ? jsxs(Fragment, {
@@ -70,49 +72,41 @@ function StatsBlock({ stats, name }) {
   })
 }
 
-function StatsPopup({ open, onClose, statsQ }) {
-  if (!open) return null
-  const stats = statsQ.data?.stats
+function StatsPane({ rest }) {
+  const q = useQuery({
+    queryKey: [ID, 'stats'],
+    queryFn: () => rest('/stats', { timeoutMs: 30000 }),
+    refetchInterval: 120_000,
+    retry: 1,
+  })
+  const stats = q.data?.stats
   const hasData = stats && Object.keys(stats).length > 0
+
   return jsxs('div', {
-    className:
-      'fixed bottom-8 right-2 z-50 w-80 flex flex-col gap-2 p-3 text-[0.6875rem] leading-relaxed ' +
-      'rounded-lg border border-(--border) bg-(--card) text-(--foreground) shadow-lg',
-    onClick: e => e.stopPropagation(),
+    className: 'flex h-full flex-col gap-2 p-3 text-[0.6875rem] leading-relaxed',
     children: [
       jsxs('div', { className: 'flex items-center justify-between', children: [
-        jsx('span', { className: 'font-medium', children: 'Расход за сегодня' }),
-        jsxs('span', { className: 'flex items-center gap-2', children: [
-          jsx('button', {
-            type: 'button',
-            className: 'opacity-60 hover:opacity-100',
-            onClick: () => statsQ.refetch(),
-            children: statsQ.isFetching ? '…' : '⟳',
-          }),
-          jsx('button', { type: 'button', className: 'opacity-60 hover:opacity-100', onClick: onClose, children: '✕' }),
-        ]}),
+        jsx('div', { className: 'font-medium', children: 'Расход за сегодня' }),
+        jsx('button', {
+          type: 'button',
+          className: 'opacity-60 hover:opacity-100',
+          onClick: () => q.refetch(),
+          children: q.isFetching ? '…' : '⟳ обновить',
+        }),
       ]}),
       !hasData
-        ? jsx('div', { className: 'opacity-60', children: statsQ.isFetching ? 'Загружаю…' : 'Нет данных' })
-        : jsx('div', { className: 'flex flex-col gap-2', children: Object.keys(stats).map(n => jsx(StatsBlock, { stats, name: n })) }),
-      hasData ? jsx('div', { className: 'opacity-50', children: 'обновлено в ' + hm(statsQ.data.checked_at) + ' · ' + rel(statsQ.data.checked_at) }) : null,
+        ? jsx('div', { className: 'opacity-60', children: q.isFetching ? 'Загружаю…' : 'Нет данных' })
+        : jsx('div', { className: 'flex flex-col gap-3', children: Object.keys(stats).map(n => jsx(StatsBlock, { stats, name: n })) }),
+      hasData ? jsx('div', { className: 'mt-auto opacity-50', children: 'обновлено в ' + hm(q.data.checked_at) + ' · ' + rel(q.data.checked_at) }) : null,
     ],
   })
 }
 
 function BalancesChip({ rest }) {
-  const [open, setOpen] = useState(false)
   const q = useQuery({
     queryKey: [ID, 'balances'],
     queryFn: () => rest('/balances', { timeoutMs: 15000 }),
     refetchInterval: 60_000,
-    retry: 1,
-  })
-  const statsQ = useQuery({
-    queryKey: [ID, 'stats'],
-    queryFn: () => rest('/stats', { timeoutMs: 30000 }),
-    enabled: open,
-    refetchInterval: open ? 120_000 : false,
     retry: 1,
   })
 
@@ -158,43 +152,39 @@ function BalancesChip({ rest }) {
     ],
   })
 
-  return jsxs(Fragment, {
-    children: [
-      jsx(Tip, {
-        label: tip,
-        children: jsx('button', {
-          type: 'button',
+  return jsx(Tip, {
+    label: tip,
+    children: jsx('button', {
+      type: 'button',
+      className:
+        'inline-flex h-full items-center px-1.5 text-[0.6875rem] transition-colors ' +
+        'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground',
+      onClick: () => {
+        haptic('tap')
+        q.refetch()
+        // штатный механизм панелей: reveal contribution pane <pluginId>:<paneId>
+        if (typeof host.revealPane === 'function') host.revealPane(PANE_ID)
+        else host.notify({ kind: 'info', message: 'Статистика: обновите Hermes Desktop (панели недоступны)' })
+      },
+      children: entries.map(([name, p], i) => {
+        const frac = 'balance' in p ? warnFrac(p.balance) : 0
+        const pct = Math.round(frac * 100)
+        return jsxs('span', {
           className:
-            'inline-flex h-full items-center px-1.5 text-[0.6875rem] transition-colors ' +
-            (open
-              ? 'text-foreground bg-(--chrome-action-hover)'
-              : 'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover)'),
-          onClick: () => {
-            haptic('tap')
-            setOpen(o => !o)
-          },
-          children: entries.map(([name, p], i) => {
-            const frac = 'balance' in p ? warnFrac(p.balance) : 0
-            const pct = Math.round(frac * 100)
-            return jsxs('span', {
-              className:
-                'whitespace-nowrap transition-colors duration-700 ease-out ' +
-                (pct > 0 ? '' : 'text-(--ui-text-tertiary)'),
-              style:
-                pct > 0
-                  ? { color: `color-mix(in srgb, var(--ui-text-tertiary), red ${pct}%)` }
-                  : undefined,
-              children: [
-                i > 0 ? jsx('span', { className: 'opacity-40 px-1', children: '\u00B7' }) : null,
-                jsx('span', { className: 'opacity-60', children: (LABELS[name] || name) + ' ' }),
-                'balance' in p ? (frac >= 1 ? '\u26A0 ' : '') + fmt(p.balance) : '\u20BD ?',
-              ],
-            })
-          }),
-        }),
+            'whitespace-nowrap transition-colors duration-700 ease-out ' +
+            (pct > 0 ? '' : 'text-(--ui-text-tertiary)'),
+          style:
+            pct > 0
+              ? { color: `color-mix(in srgb, var(--ui-text-tertiary), red ${pct}%)` }
+              : undefined,
+          children: [
+            i > 0 ? jsx('span', { className: 'opacity-40 px-1', children: '\u00B7' }) : null,
+            jsx('span', { className: 'opacity-60', children: (LABELS[name] || name) + ' ' }),
+            'balance' in p ? (frac >= 1 ? '\u26A0 ' : '') + fmt(p.balance) : '\u20BD ?',
+          ],
+        })
       }),
-      jsx(StatsPopup, { open, onClose: () => setOpen(false), statsQ }),
-    ],
+    }),
   })
 }
 
@@ -208,6 +198,13 @@ export default {
       area: 'statusBar.right',
       order: 125,
       render: () => jsx(BalancesChip, { rest }),
+    })
+    ctx.register({
+      id: 'stats',
+      area: 'panes',
+      title: 'Расход провайдеров',
+      data: { placement: 'right', width: '300px' },
+      render: () => jsx(StatsPane, { rest }),
     })
   },
 }
