@@ -1,0 +1,8 @@
+{
+  "name": "provider-usage",
+  "label": "Provider Usage",
+  "description": "Balances and daily spend for polza.ai and routerai.ru",
+  "icon": "Puzzle",
+  "version": "0.1.0",
+  "api": "plugin_api.py"
+}

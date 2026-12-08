@@ -1,0 +1,13 @@
+name: provider-usage
+label: Provider Usage
+kind: standalone
+version: 0.1.0
+author: neo
+description: >
+  Balances and daily spend for polza.ai and routerai.ru in the desktop
+  status bar. Backend polls provider balance APIs with keys from .env;
+  desktop half renders a status-bar chip and a usage pane.
+requires_hermes: ">=0.22.5"
+api: plugin_api.py
+provides_tools: []
+provides_hooks: []
