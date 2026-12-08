@@ -13,8 +13,8 @@ const LABELS = { polza: 'polza', routerai: 'r-ai' }
 // --- Пороги покраснения (₽, для каждого провайдера) ----------------------
 // От WARN_FROM вниз чип плавно краснеет, на RED_AT и ниже — полностью
 // красный с ⚠. Правьте здесь, затем ⌘K → "Reload desktop plugins".
-const WARN_FROM = 500
-const RED_AT = 100
+const WARN_FROM = 70
+const RED_AT = 30
 
 // 0 → нейтральный, 1 → полностью красный, линейно между порогами.
 const warnFrac = b => (b <= RED_AT ? 1 : b >= WARN_FROM ? 0 : (WARN_FROM - b) / (WARN_FROM - RED_AT))
