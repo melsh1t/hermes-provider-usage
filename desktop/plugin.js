@@ -10,6 +10,15 @@ const ID = 'provider-usage'
 const fmt = v => '\u20BD' + Number(v).toFixed(2)
 const LABELS = { polza: 'polza', routerai: 'r-ai' }
 
+// --- Пороги покраснения (₽, для каждого провайдера) ----------------------
+// От WARN_FROM вниз чип плавно краснеет, на RED_AT и ниже — полностью
+// красный с ⚠. Правьте здесь, затем ⌘K → "Reload desktop plugins".
+const WARN_FROM = 500
+const RED_AT = 100
+
+// 0 → нейтральный, 1 → полностью красный, линейно между порогами.
+const warnFrac = b => (b <= RED_AT ? 1 : b >= WARN_FROM ? 0 : (WARN_FROM - b) / (WARN_FROM - RED_AT))
+
 const hm = iso => {
   const d = new Date(iso)
   return isNaN(d) ? String(iso) : d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
@@ -85,16 +94,25 @@ function BalancesChip({ rest }) {
         haptic('tap')
         q.refetch()
       },
-      children: entries.map(([name, p], i) =>
-        jsxs('span', {
-          className: 'whitespace-nowrap',
+      children: entries.map(([name, p], i) => {
+        // покраснение только по цифре баланса; цвет смешивается плавно
+        const frac = 'balance' in p ? warnFrac(p.balance) : 0
+        const pct = Math.round(frac * 100)
+        return jsxs('span', {
+          className:
+            'whitespace-nowrap transition-colors duration-700 ease-out ' +
+            (pct > 0 ? '' : 'text-(--ui-text-tertiary)'),
+          style:
+            pct > 0
+              ? { color: `color-mix(in srgb, var(--ui-text-tertiary), red ${pct}%)` }
+              : undefined,
           children: [
             i > 0 ? jsx('span', { className: 'opacity-40 px-1', children: '\u00B7' }) : null,
             jsx('span', { className: 'opacity-60', children: (LABELS[name] || name) + ' ' }),
-            'balance' in p ? fmt(p.balance) : '\u20BD ?',
+            'balance' in p ? (frac >= 1 ? '\u26A0 ' : '') + fmt(p.balance) : '\u20BD ?',
           ],
         })
-      ),
+      }),
     }),
   })
 }
